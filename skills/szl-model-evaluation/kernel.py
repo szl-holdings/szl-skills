@@ -75,3 +75,53 @@ def szl_evaluate_predictions(probabilities, labels, n_bins=10, threshold=0.5, gr
             "prediction_model_binding": "NOT_VERIFIED", "held_out_status": "DECLARED_ONLY",
             "promotion_effect": "NONE", "energy_joules": None,
             "warnings": ["No confidence intervals or population-level inference", "Undefined AUROC is null", "ECE depends on binning; compare identical settings"]}
+
+
+def szl_evaluate_categories(records, held_rows, label_set, metadata=None):
+    """Join saved generated triage outputs to retained targets; recompute correctness."""
+    if not isinstance(records, list) or not records or len(records) > 100000 or not isinstance(held_rows, list):
+        raise ValueError("Supply bounded prediction and held-out row lists")
+    if not isinstance(label_set, list) or not label_set or any(not isinstance(v, str) or not v for v in label_set) or len(set(label_set)) != len(label_set):
+        raise ValueError("Declare unique nonempty categorical labels")
+    target_by_id = {}
+    for row in held_rows:
+        if not isinstance(row, dict) or not isinstance(row.get("row_id"), str) or not row["row_id"] or row["row_id"] in target_by_id:
+            raise ValueError("Held-out row ids must be unique and nonempty")
+        target = row.get("target")
+        if not isinstance(target, dict) or target.get("label") not in label_set or not isinstance(target.get("state"), str) or not isinstance(target.get("evidence"), list) or any(not isinstance(e, str) for e in target["evidence"]):
+            raise ValueError("Invalid held-out target")
+        target_by_id[row["row_id"]] = row
+    seen, confusion, correct, state_correct, joint_correct, invalid = set(), {}, 0, 0, 0, 0
+    for record in records:
+        if not isinstance(record, dict) or record.get("row_id") not in target_by_id or record["row_id"] in seen:
+            raise ValueError("Duplicate or unmatched prediction id")
+        seen.add(record["row_id"])
+        row = target_by_id[record["row_id"]]
+        target = row["target"]
+        if record.get("target") != target or record.get("family") != row.get("family"):
+            raise ValueError("Saved target or family disagrees with retained held-out row")
+        parsed = record.get("parsed")
+        valid = isinstance(parsed, dict) and parsed.get("label") in label_set and isinstance(parsed.get("state"), str) and isinstance(parsed.get("evidence"), list) and all(isinstance(e, str) for e in parsed["evidence"])
+        predicted = parsed["label"] if valid else "INVALID_OUTPUT"
+        invalid += int(not valid)
+        label_ok = valid and predicted == target["label"]
+        state_ok = valid and parsed["state"] == target["state"]
+        evidence_ok = valid and parsed["evidence"] == target["evidence"]
+        correct += int(label_ok)
+        state_correct += int(state_ok)
+        joint_correct += int(label_ok and state_ok and evidence_ok)
+        confusion.setdefault(target["label"], {})[predicted] = confusion.get(target["label"], {}).get(predicted, 0) + 1
+    if seen != set(target_by_id):
+        raise ValueError("Prediction coverage must exactly match retained held-out rows")
+    meta = {} if metadata is None else metadata
+    if not isinstance(meta, dict):
+        raise ValueError("metadata must be an object")
+    n = len(records)
+    return {"status": "RECOMPUTED_ON_SAVED_CATEGORICAL_OUTPUTS", "n": n,
+            "label_accuracy": correct / n, "state_accuracy": state_correct / n,
+            "joint_label_state_evidence_accuracy": joint_correct / n,
+            "invalid_outputs": invalid, "confusion": confusion, "label_set": label_set,
+            "target_binding": "MATCHED_RETAINED_ROWS_BY_ID", "model_loaded": False,
+            "prediction_model_binding": "DECLARED_ONLY", "held_out_status": "DECLARED_ONLY",
+            "declared_metadata": meta, "promotion_effect": "NONE", "energy_joules": None,
+            "scope": "Saved parsed outputs and exact evidence-list order; stored correctness flags ignored"}
