@@ -164,6 +164,13 @@ identical to the reviewed originals).
 
 ## Try it in two minutes
 
+## What this is NOT
+- No skill is a medical device or clinical decision tool, none is validated or qualified for clinical use, and the skills are not for making or supporting decisions about patients.
+- The SDK limits of at most eight batches of at most 1 MB each and 200 KB per skill, including its license and notice, are local staging bounds, not measured application import limits.
+- GitHub imports do not update automatically; the imported revision and contents must be checked in the application before reliance.
+- For v0.5.0-rc.3, actual Claude Science host import was not run, and scientific usefulness remains UNKNOWN.
+- Signing-key trust remains REPO_DECLARED, without an external pin.
+
 ```bash
 python -B skills/szl-science-workbench/scripts/workbench.py init ../research-project
 python -B skills/szl-science-workbench/scripts/workbench.py run ../research-project
